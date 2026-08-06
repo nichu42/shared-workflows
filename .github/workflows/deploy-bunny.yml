@@ -1,0 +1,127 @@
+name: Shared Bunny.net static site deploy
+
+on:
+  workflow_call:
+    inputs:
+      source_dir:
+        description: Directory to sync to Bunny Storage (relative to repo root)
+        required: true
+        type: string
+      cdn_domain:
+        description: Pull zone domain, e.g. share.boxviewer.app
+        required: true
+        type: string
+      build_command:
+        description: Optional command to run before syncing (e.g. a site build)
+        required: false
+        type: string
+        default: ""
+      cache_control:
+        description: Optional Cache-Control header for uploaded files
+        required: false
+        type: string
+        default: ""
+      purge_list:
+        description: >-
+          Fixed list of generated files to purge (space-separated) instead of
+          git-diffing source files. Use for sites whose output names differ from
+          their Markdown sources.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      S3_ENDPOINT:
+      S3_ACCESS_KEY:
+      S3_SECRET_KEY:
+      S3_BUCKET:
+      BUNNY_API_KEY:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build site
+        if: inputs.build_command != ''
+        run: ${{ inputs.build_command }}
+
+      - name: Install rclone
+        run: curl -fsSL https://rclone.org/install.sh | sudo bash
+
+      - name: Configure rclone for Bunny S3
+        env:
+          ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+          ACCESS: ${{ secrets.S3_ACCESS_KEY }}
+          SECRET: ${{ secrets.S3_SECRET_KEY }}
+        run: |
+          mkdir -p ~/.config/rclone
+          cat > ~/.config/rclone/rclone.conf <<EOF
+          [bunny]
+          type = s3
+          provider = Other
+          env_auth = false
+          access_key_id = ${ACCESS}
+          secret_access_key = ${SECRET}
+          endpoint = ${ENDPOINT}
+          force_path_style = true
+          acl = private
+          EOF
+
+      - name: Sync to Bunny Storage
+        env:
+          BUCKET: ${{ secrets.S3_BUCKET }}
+        run: |
+          HEADERS=""
+          if [ -n "${{ inputs.cache_control }}" ]; then
+            HEADERS="--header-upload \"Cache-Control: ${{ inputs.cache_control }}\""
+          fi
+          rclone sync "${{ inputs.source_dir }}" "bunny:${BUCKET}" \
+            --fast-list --checksum --transfers 16 --verbose $HEADERS
+
+      - name: Purge CDN cache
+        continue-on-error: true
+        env:
+          API_KEY: ${{ secrets.BUNNY_API_KEY }}
+        run: |
+          if [ -z "$API_KEY" ]; then
+            echo "BUNNY_API_KEY not set, skipping cache purge"
+            exit 0
+          fi
+          domain="${{ inputs.cdn_domain }}"
+          src="${{ inputs.source_dir }}"
+          purge_list="${{ inputs.purge_list }}"
+          base="${{ github.event.before }}"
+
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "No previous commit available (force push or manual run); purging all assets under ${src}"
+            files=$(find "$src" -type f | sed "s#^${src}/##")
+          elif [ -n "$purge_list" ]; then
+            echo "Purging fixed generated file list"
+            files="$purge_list"
+          else
+            echo "Detecting changed files between $base and ${{ github.sha }}"
+            files=$(git diff --name-only "$base" "${{ github.sha }}" -- "$src" | sed "s#^${src}/##")
+          fi
+
+          if [ -z "$files" ]; then
+            echo "No web files changed, nothing to purge"
+            exit 0
+          fi
+
+          urls=""
+          while IFS= read -r path; do
+            [ -n "$path" ] && urls="${urls}\"https://${domain}/${path}\","
+          done <<< "$files"
+          urls="[${urls%,}]"
+          echo "Purging URLs: $urls"
+          curl -s -X POST "https://api.bunny.net/purge" \
+            -H "AccessKey: ${API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "{\"Urls\":${urls}}"
