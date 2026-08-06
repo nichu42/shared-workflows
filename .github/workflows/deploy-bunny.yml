@@ -78,12 +78,11 @@ jobs:
         env:
           BUCKET: ${{ secrets.S3_BUCKET }}
         run: |
-          HEADERS=""
+          ARGS=(--fast-list --checksum --transfers 16 --verbose)
           if [ -n "${{ inputs.cache_control }}" ]; then
-            HEADERS="--header-upload \"Cache-Control: ${{ inputs.cache_control }}\""
+            ARGS+=(--header-upload "Cache-Control: ${{ inputs.cache_control }}")
           fi
-          rclone sync "${{ inputs.source_dir }}" "bunny:${BUCKET}" \
-            --fast-list --checksum --transfers 16 --verbose $HEADERS
+          rclone sync "${{ inputs.source_dir }}" "bunny:${BUCKET}" "${ARGS[@]}"
 
       - name: Purge CDN cache
         continue-on-error: true
