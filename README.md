@@ -36,7 +36,6 @@ by default.
 | `build_command` | string | `""` | Optional shell command to run before syncing (e.g. a site build). Omit for plain static sites. |
 | `cache_control` | string | `""` | Optional `Cache-Control` header applied to uploaded files. |
 | `purge_list` | string | `""` | Optional fixed, space-separated list of files to purge **instead of** git-diffing. Use for sites whose generated output names differ from their Markdown sources. |
-| `pull_zone_id` | string | `""` | Optional Bunny **pull zone ID**. When more than 50 files changed, purges the entire pull zone with a single call instead of URL batching (Bunny's URL purge rejects >50 URLs). Plain public ID — hardcode it in the consumer workflow, no secret needed. |
 
 ### Secrets (`secrets:`)
 
@@ -50,6 +49,7 @@ access key ID *and* the bucket, so the inputs mirror the Bunny dashboard:
 | `S3_ZONE` | Storage Zone Name / Bucket (used as access key **and** bucket) |
 | `S3_PASSWORD` | Secret Access Password |
 | `BUNNY_API_KEY` | global API key used to purge the CDN |
+| `PULL_ZONE_ID` | *(optional)* pull zone ID — enables whole-zone purge when >50 files changed |
 
 > Do **not** hardcode consumer-specific secret names (`BUNNY_*`, `HOMEPAGE_*`)
 > inside this workflow. Consumers map them. A repo deploying to multiple zones
@@ -69,7 +69,7 @@ access key ID *and* the bucket, so the inputs mirror the Bunny dashboard:
 2. Else if `purge_list` is set → purge exactly those files.
 3. Else → **git-diff** the files changed under `source_dir` and purge only those.
 4. If the resulting list exceeds **50 URLs** (Bunny's per-request cap):
-   - with `pull_zone_id` → single `POST /pullzone/{id}/purgeCache` purging the whole zone;
+   - with `PULL_ZONE_ID` secret → single `POST /pullzone/{id}/purgeCache` purging the whole zone;
    - without it → fall back to purging all source files in ≤50-URL batches.
 
 The purge step is `continue-on-error`, and skips entirely when `BUNNY_API_KEY` is
@@ -95,12 +95,12 @@ jobs:
     with:
       source_dir: .
       cdn_domain: example.com
-      pull_zone_id: 123456          # optional; find in Bunny dashboard
     secrets:
       S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
       S3_ZONE: ${{ secrets.S3_ZONE }}
       S3_PASSWORD: ${{ secrets.S3_PASSWORD }}
       BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
+      PULL_ZONE_ID: ${{ secrets.PULL_ZONE_ID }}
 ```
 
 ### Consumer with a build step (site generated from Markdown)
