@@ -74,6 +74,12 @@ jobs:
           acl = private
           EOF
 
+      - name: Work around flaky runner DNS
+        run: |
+          sudo rm -f /etc/resolv.conf
+          sudo bash -c 'printf "nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 9.9.9.9\noptions timeout:1 attempts:2\n" > /etc/resolv.conf'
+          cat /etc/resolv.conf
+
       - name: Sync to Bunny Storage
         env:
           BUCKET: ${{ secrets.S3_BUCKET }}
@@ -82,7 +88,15 @@ jobs:
           if [ -n "${{ inputs.cache_control }}" ]; then
             ARGS+=(--header-upload "Cache-Control: ${{ inputs.cache_control }}")
           fi
-          rclone sync "${{ inputs.source_dir }}" "bunny:${BUCKET}" "${ARGS[@]}"
+          for attempt in 1 2 3; do
+            if rclone sync "${{ inputs.source_dir }}" "bunny:${BUCKET}" "${ARGS[@]}"; then
+              exit 0
+            fi
+            echo "Sync attempt $attempt failed; retrying in 10s..."
+            sleep 10
+          done
+          echo "Sync failed after 3 attempts"
+          exit 1
 
       - name: Purge CDN cache
         continue-on-error: true
