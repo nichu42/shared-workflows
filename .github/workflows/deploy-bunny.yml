@@ -34,7 +34,7 @@ on:
       S3_ZONE:
       S3_PASSWORD:
       BUNNY_API_KEY:
-      PULL_ZONE_ID:
+      BUNNY_PULL_ZONE_ID:
         description: >-
           Bunny pull zone ID. Used to purge the entire pull zone when more than
           50 files changed (Bunny's URL purge API rejects larger batches).
@@ -135,15 +135,15 @@ jobs:
           # changed-file set exceeds that, purge the entire pull zone instead.
           total=$(printf '%s\n' "$files" | sed '/^$/d' | wc -l)
           if [ "$total" -gt 50 ]; then
-            if [ -n "${{ secrets.PULL_ZONE_ID }}" ]; then
+            if [ -n "${{ secrets.BUNNY_PULL_ZONE_ID }}" ]; then
               echo "More than 50 changed files ($total); purging entire pull zone"
-              curl -s -X POST "https://api.bunny.net/pullzone/${{ secrets.PULL_ZONE_ID }}/purgeCache" \
+              curl -s -X POST "https://api.bunny.net/pullzone/${{ secrets.BUNNY_PULL_ZONE_ID }}/purgeCache" \
                 -H "AccessKey: ${API_KEY}" \
                 -H "Content-Type: application/json" \
                 -d '{}' || true
               exit 0
             else
-              echo "More than 50 changed files ($total) and no PULL_ZONE_ID set; purging all assets under ${src}"
+              echo "More than 50 changed files ($total) and no BUNNY_PULL_ZONE_ID set; purging all assets under ${src}"
               files=$(find "$src" -type f | sed "s#^${src}/##" | awk '!/(^|\/)\./ || /(^|\/)\.well-known(\/|$)/')
             fi
           fi
