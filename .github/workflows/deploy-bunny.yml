@@ -89,6 +89,10 @@ jobs:
           ENDPOINT_HOST=$(echo "${{ secrets.S3_ENDPOINT }}" | sed -E 's#^https?://##; s#[/:].*##')
           echo "trying getent ahostsv4 ${ENDPOINT_HOST}:"
           getent ahostsv4 "$ENDPOINT_HOST" || echo "getent FAILED"
+          echo "trying getent ahostsv4 github.com:"
+          getent ahostsv4 github.com || echo "getent github.com FAILED"
+          echo "trying getent ahostsv4 storage.bunnycdn.com:"
+          getent ahostsv4 storage.bunnycdn.com || echo "getent storage.bunnycdn.com FAILED"
           echo "trying curl https://${ENDPOINT_HOST}/ :"
           timeout 20 curl -sv --max-time 15 "https://${ENDPOINT_HOST}/" 2>&1 | grep -E "Connected|subjectAltName|HTTP/|error|could not" || echo "curl FAILED"
           echo "=== end DNS environment ==="
