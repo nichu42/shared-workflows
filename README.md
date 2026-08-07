@@ -39,22 +39,23 @@ by default.
 
 ### Secrets (`secrets:`)
 
-Generic names — consumers map their own repo secrets onto these:
+Generic names — consumers map their own repo secrets onto these. Bunny's S3
+model has **no separate access key**: the storage zone name doubles as the S3
+access key ID *and* the bucket, so the inputs mirror the Bunny dashboard:
 
-| Name | Purpose |
+| Name | Bunny dashboard field |
 |---|---|
-| `S3_ENDPOINT` | Bunny S3-compatible endpoint URL |
-| `S3_ACCESS_KEY` | Bunny Storage access key |
-| `S3_SECRET_KEY` | Bunny Storage secret key |
-| `S3_BUCKET` | Bunny Storage zone (bucket) name |
-| `BUNNY_API_KEY` | Bunny API key used to purge the CDN |
+| `S3_ENDPOINT` | S3 Region Endpoint URL |
+| `S3_ZONE` | Storage Zone Name / Bucket (used as access key **and** bucket) |
+| `S3_PASSWORD` | Secret Access Password |
+| `BUNNY_API_KEY` | global API key used to purge the CDN |
 
 > Do **not** hardcode consumer-specific secret names (`BUNNY_*`, `HOMEPAGE_*`)
 > inside this workflow. Consumers map them. A repo deploying to multiple zones
 > calls this workflow once per zone, each mapping its own secret set.
 
 > ⚠️ **Critical: the mapping values must be `${{ secrets.NAME }}` expressions.**
-> Writing the bare secret name (`S3_ENDPOINT: MY_SECRET`) passes the *literal
+> Writing the bare secret name (`S3_ZONE: MY_SECRET`) passes the *literal
 > string* `MY_SECRET` as the value — not the secret's contents. The resulting
 > rclone config then contains `endpoint = MY_SECRET`, and every sync fails with
 > confusing DNS errors (`server misbehaving`, `no such host`, TLS mismatch).
@@ -86,9 +87,8 @@ jobs:
       cdn_domain: example.com
     secrets:
       S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
-      S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
-      S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
-      S3_BUCKET: ${{ secrets.S3_BUCKET }}
+      S3_ZONE: ${{ secrets.S3_ZONE }}
+      S3_PASSWORD: ${{ secrets.S3_PASSWORD }}
       BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
 ```
 
@@ -106,9 +106,8 @@ jobs:
       purge_list: index.html about.html styles.css
     secrets:
       S3_ENDPOINT: ${{ secrets.HOMEPAGE_S3_ENDPOINT }}
-      S3_ACCESS_KEY: ${{ secrets.HOMEPAGE_S3_ACCESS_KEY }}
-      S3_SECRET_KEY: ${{ secrets.HOMEPAGE_S3_SECRET_KEY }}
-      S3_BUCKET: ${{ secrets.HOMEPAGE_S3_BUCKET }}
+      S3_ZONE: ${{ secrets.HOMEPAGE_S3_ZONE }}
+      S3_PASSWORD: ${{ secrets.HOMEPAGE_S3_PASSWORD }}
       BUNNY_API_KEY: ${{ secrets.HOMEPAGE_BUNNY_API_KEY }}
 ```
 
@@ -124,18 +123,16 @@ jobs:
     with: { source_dir: a, cdn_domain: a.example.com }
     secrets:
       S3_ENDPOINT: ${{ secrets.ZONE_A_ENDPOINT }}
-      S3_ACCESS_KEY: ${{ secrets.ZONE_A_ACCESS_KEY }}
-      S3_SECRET_KEY: ${{ secrets.ZONE_A_SECRET_KEY }}
-      S3_BUCKET: ${{ secrets.ZONE_A_BUCKET }}
+      S3_ZONE: ${{ secrets.ZONE_A }}
+      S3_PASSWORD: ${{ secrets.ZONE_A_PASSWORD }}
       BUNNY_API_KEY: ${{ secrets.ZONE_A_API_KEY }}
   deploy-b:
     uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v1
     with: { source_dir: b, cdn_domain: b.example.com }
     secrets:
       S3_ENDPOINT: ${{ secrets.ZONE_B_ENDPOINT }}
-      S3_ACCESS_KEY: ${{ secrets.ZONE_B_ACCESS_KEY }}
-      S3_SECRET_KEY: ${{ secrets.ZONE_B_SECRET_KEY }}
-      S3_BUCKET: ${{ secrets.ZONE_B_BUCKET }}
+      S3_ZONE: ${{ secrets.ZONE_B }}
+      S3_PASSWORD: ${{ secrets.ZONE_B_PASSWORD }}
       BUNNY_API_KEY: ${{ secrets.ZONE_B_API_KEY }}
 ```
 
@@ -143,8 +140,7 @@ jobs:
 
 - The target Storage Zone must be **S3-enabled** (Bunny console → Storage Zones →
   the zone → enable S3). Until then the S3 credentials will not work.
-- Configure `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` as
-  repo secrets. `S3_ENDPOINT` is written verbatim into the rclone config, so store
+- Configure `S3_ENDPOINT` / `S3_ZONE` / `S3_PASSWORD` as repo secrets. `S3_ENDPOINT` is written verbatim into the rclone config, so store
   it exactly as the storage host (with `https://`, no trailing slash).
 
 ### Debugging
