@@ -109,13 +109,13 @@ jobs:
 
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             echo "No previous commit available (force push or manual run); purging all assets under ${src}"
-            files=$(find "$src" -type f | sed "s#^${src}/##")
+            files=$(find "$src" -type f -not -path "*/.git/*" | sed "s#^${src}/##")
           elif [ -n "$purge_list" ]; then
             echo "Purging fixed generated file list"
             files="$purge_list"
           else
             echo "Detecting changed files between $base and ${{ github.sha }}"
-            files=$(git diff --name-only "$base" "${{ github.sha }}" -- "$src" | sed "s#^${src}/##")
+            files=$(git diff --name-only "$base" "${{ github.sha }}" -- "$src" | sed "s#^${src}/##" | grep -v "^.git/")
           fi
 
           if [ -z "$files" ]; then
