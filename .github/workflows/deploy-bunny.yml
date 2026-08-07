@@ -74,27 +74,6 @@ jobs:
           acl = private
           EOF
 
-      - name: Pin Bunny endpoint in /etc/hosts
-        env:
-          ENDPOINT: ${{ secrets.S3_ENDPOINT }}
-        run: |
-          HOST=$(echo "$ENDPOINT" | sed -E 's#^https?://##; s#[/:].*##')
-          echo "Endpoint host: $HOST"
-          IP=""
-          for attempt in 1 2 3 4 5; do
-            IP=$(getent ahostsv4 "$HOST" 2>/dev/null | awk '{print $1}' | sort -u | head -1)
-            if [ -n "$IP" ]; then echo "Resolved (attempt $attempt): $IP"; break; fi
-            echo "Attempt $attempt: resolution failed, retrying..."
-            sleep 2
-          done
-          if [ -z "$IP" ]; then
-            echo "WARN: never resolved; falling back to known Bunny storage IP 109.61.89.53"
-            IP="109.61.89.53"
-          fi
-          echo "$IP $HOST" | sudo tee -a /etc/hosts >/dev/null
-          echo "Pinned in /etc/hosts:"
-          grep "$HOST" /etc/hosts
-
       - name: Sync to Bunny Storage
         env:
           BUCKET: ${{ secrets.S3_BUCKET }}
@@ -103,14 +82,16 @@ jobs:
           if [ -n "${{ inputs.cache_control }}" ]; then
             ARGS+=(--header-upload "Cache-Control: ${{ inputs.cache_control }}")
           fi
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4 5; do
+            echo "--- Sync attempt $attempt ---"
             if rclone sync "${{ inputs.source_dir }}" "bunny:${BUCKET}" "${ARGS[@]}"; then
+              echo "Sync succeeded on attempt $attempt"
               exit 0
             fi
-            echo "Sync attempt $attempt failed; retrying in 10s..."
-            sleep 10
+            echo "Sync attempt $attempt failed; retrying in 20s..."
+            sleep 20
           done
-          echo "Sync failed after 3 attempts"
+          echo "Sync failed after 5 attempts"
           exit 1
 
       - name: Purge CDN cache
