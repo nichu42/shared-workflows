@@ -29,6 +29,15 @@ on:
         required: false
         type: string
         default: ""
+      pull_zone_id:
+        description: >-
+          Bunny pull zone ID. Used to purge the entire pull zone when more than
+          50 files changed (Bunny's URL purge API rejects larger batches).
+          Optional; without it, large change sets fall back to purging all
+          source files in URL batches.
+        required: false
+        type: string
+        default: ""
     secrets:
       S3_ENDPOINT:
       S3_ZONE:
@@ -110,13 +119,13 @@ jobs:
 
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             echo "No previous commit available (force push or manual run); purging all assets under ${src}"
-            files=$(find "$src" -type f | sed "s#^${src}/##" | grep -vE '(^|/)\.(?!well-known(/|$))[^/]*(/|$)')
+            files=$(find "$src" -type f | sed "s#^${src}/##" | awk '!/(^|\/)\./ || /(^|\/)\.well-known(\/|$)/')
           elif [ -n "$purge_list" ]; then
             echo "Purging fixed generated file list"
             files="$purge_list"
           else
             echo "Detecting changed files between $base and ${{ github.sha }}"
-            files=$(git diff --name-only "$base" "${{ github.sha }}" -- "$src" | sed "s#^${src}/##" | grep -vE '(^|/)\.(?!well-known(/|$))[^/]*(/|$)')
+            files=$(git diff --name-only "$base" "${{ github.sha }}" -- "$src" | sed "s#^${src}/##" | awk '!/(^|\/)\./ || /(^|\/)\.well-known(\/|$)/')
           fi
 
           if [ -z "$files" ]; then
@@ -124,12 +133,21 @@ jobs:
             exit 0
           fi
 
-          # Bunny's purge API accepts at most 50 URLs per request. If the
-          # changed-file set exceeds that, purge everything instead.
+          # Bunny's URL purge API accepts at most 50 URLs per request. If the
+          # changed-file set exceeds that, purge the entire pull zone instead.
           total=$(printf '%s\n' "$files" | sed '/^$/d' | wc -l)
           if [ "$total" -gt 50 ]; then
-            echo "More than 50 changed files ($total); purging all assets under ${src}"
-            files=$(find "$src" -type f | sed "s#^${src}/##" | grep -vE '(^|/)\.(?!well-known(/|$))[^/]*(/|$)')
+            if [ -n "${{ inputs.pull_zone_id }}" ]; then
+              echo "More than 50 changed files ($total); purging entire pull zone ${{ inputs.pull_zone_id }}"
+              curl -s -X POST "https://api.bunny.net/pullzone/${{ inputs.pull_zone_id }}/purgeCache" \
+                -H "AccessKey: ${API_KEY}" \
+                -H "Content-Type: application/json" \
+                -d '{}' || true
+              exit 0
+            else
+              echo "More than 50 changed files ($total) and no pull_zone_id set; purging all assets under ${src}"
+              files=$(find "$src" -type f | sed "s#^${src}/##" | awk '!/(^|\/)\./ || /(^|\/)\.well-known(\/|$)/')
+            fi
           fi
 
           # Chunk the (possibly full) list into batches of max 50 URLs.
