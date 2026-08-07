@@ -83,7 +83,7 @@ jobs:
         env:
           BUCKET: ${{ secrets.S3_BUCKET }}
         run: |
-          ARGS=(--fast-list --checksum --transfers 16 --verbose)
+          ARGS=(--fast-list --checksum --transfers 16 --verbose --retries 1 --low-level-retries 1 --contimeout 8s --timeout 15s)
           if [ -n "${{ inputs.cache_control }}" ]; then
             ARGS+=(--header-upload "Cache-Control: ${{ inputs.cache_control }}")
           fi
