@@ -48,6 +48,13 @@ Generic names — consumers map their own repo secrets onto these:
 > inside this workflow. Consumers map them. A repo deploying to multiple zones
 > calls this workflow once per zone, each mapping its own secret set.
 
+> ⚠️ **Critical: the mapping values must be `${{ secrets.NAME }}` expressions.**
+> Writing the bare secret name (`S3_ENDPOINT: MY_SECRET`) passes the *literal
+> string* `MY_SECRET` as the value — not the secret's contents. The resulting
+> rclone config then contains `endpoint = MY_SECRET`, and every sync fails with
+> confusing DNS errors (`server misbehaving`, `no such host`, TLS mismatch).
+> Always use the expression form:
+
 ### Purge strategy
 
 1. If no previous commit is available (force push or manual run) → purge **all**
@@ -73,11 +80,11 @@ jobs:
       source_dir: .
       cdn_domain: example.com
     secrets:
-      S3_ENDPOINT: S3_ENDPOINT
-      S3_ACCESS_KEY: S3_ACCESS_KEY
-      S3_SECRET_KEY: S3_SECRET_KEY
-      S3_BUCKET: S3_BUCKET
-      BUNNY_API_KEY: BUNNY_API_KEY
+      S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+      S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
+      S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
+      S3_BUCKET: ${{ secrets.S3_BUCKET }}
+      BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
 ```
 
 ### Consumer with a build step (site generated from Markdown)
@@ -93,11 +100,11 @@ jobs:
       cache_control: no-cache
       purge_list: index.html about.html styles.css
     secrets:
-      S3_ENDPOINT: HOMEPAGE_S3_ENDPOINT
-      S3_ACCESS_KEY: HOMEPAGE_S3_ACCESS_KEY
-      S3_SECRET_KEY: HOMEPAGE_S3_SECRET_KEY
-      S3_BUCKET: HOMEPAGE_S3_BUCKET
-      BUNNY_API_KEY: HOMEPAGE_BUNNY_API_KEY
+      S3_ENDPOINT: ${{ secrets.HOMEPAGE_S3_ENDPOINT }}
+      S3_ACCESS_KEY: ${{ secrets.HOMEPAGE_S3_ACCESS_KEY }}
+      S3_SECRET_KEY: ${{ secrets.HOMEPAGE_S3_SECRET_KEY }}
+      S3_BUCKET: ${{ secrets.HOMEPAGE_S3_BUCKET }}
+      BUNNY_API_KEY: ${{ secrets.HOMEPAGE_BUNNY_API_KEY }}
 ```
 
 ### Multi-zone consumer (one repo, two storage zones)
@@ -111,20 +118,20 @@ jobs:
     uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v1
     with: { source_dir: a, cdn_domain: a.example.com }
     secrets:
-      S3_ENDPOINT: ZONE_A_ENDPOINT
-      S3_ACCESS_KEY: ZONE_A_ACCESS_KEY
-      S3_SECRET_KEY: ZONE_A_SECRET_KEY
-      S3_BUCKET: ZONE_A_BUCKET
-      BUNNY_API_KEY: ZONE_A_API_KEY
+      S3_ENDPOINT: ${{ secrets.ZONE_A_ENDPOINT }}
+      S3_ACCESS_KEY: ${{ secrets.ZONE_A_ACCESS_KEY }}
+      S3_SECRET_KEY: ${{ secrets.ZONE_A_SECRET_KEY }}
+      S3_BUCKET: ${{ secrets.ZONE_A_BUCKET }}
+      BUNNY_API_KEY: ${{ secrets.ZONE_A_API_KEY }}
   deploy-b:
     uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v1
     with: { source_dir: b, cdn_domain: b.example.com }
     secrets:
-      S3_ENDPOINT: ZONE_B_ENDPOINT
-      S3_ACCESS_KEY: ZONE_B_ACCESS_KEY
-      S3_SECRET_KEY: ZONE_B_SECRET_KEY
-      S3_BUCKET: ZONE_B_BUCKET
-      BUNNY_API_KEY: ZONE_B_API_KEY
+      S3_ENDPOINT: ${{ secrets.ZONE_B_ENDPOINT }}
+      S3_ACCESS_KEY: ${{ secrets.ZONE_B_ACCESS_KEY }}
+      S3_SECRET_KEY: ${{ secrets.ZONE_B_SECRET_KEY }}
+      S3_BUCKET: ${{ secrets.ZONE_B_BUCKET }}
+      BUNNY_API_KEY: ${{ secrets.ZONE_B_API_KEY }}
 ```
 
 ### Prerequisites on Bunny
@@ -138,8 +145,12 @@ jobs:
 ### Debugging
 
 - A sync failure ending in `dial tcp: lookup <host> on 127.0.0.53:53: server
-  misbehaving` is a **runner DNS glitch** (systemd-resolved SERVFAIL), not a secret
-  problem — retry the run.
+  misbehaving` (or `no such host`, or a TLS cert mismatch) is most likely a
+  **misconfigured `S3_ENDPOINT` secret** — typically the bare secret *name*
+  passed instead of `${{ secrets.NAME }}`, or a scheme-less/typo'd endpoint.
+  Verify by checking what hostname rclone actually resolves; if it looks like a
+  secret name (e.g. `HOMEPAGE_BUNNY_S3_ENDPOINT`), the mapping is missing the
+  expression wrapper.
 - Secrets cannot be read back after entry; verify an endpoint secret by its exact
   stored string, not by guesswork.
 
