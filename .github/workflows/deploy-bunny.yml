@@ -83,6 +83,15 @@ jobs:
         env:
           BUCKET: ${{ secrets.S3_BUCKET }}
         run: |
+          echo "=== DNS environment ==="
+          cat /etc/resolv.conf
+          echo "---"
+          ENDPOINT_HOST=$(echo "${{ secrets.S3_ENDPOINT }}" | sed -E 's#^https?://##; s#[/:].*##')
+          echo "trying getent ahostsv4 ${ENDPOINT_HOST}:"
+          getent ahostsv4 "$ENDPOINT_HOST" || echo "getent FAILED"
+          echo "trying curl https://${ENDPOINT_HOST}/ :"
+          timeout 20 curl -sv --max-time 15 "https://${ENDPOINT_HOST}/" 2>&1 | grep -E "Connected|subjectAltName|HTTP/|error|could not" || echo "curl FAILED"
+          echo "=== end DNS environment ==="
           ARGS=(--fast-list --checksum --transfers 16 --verbose --retries 1 --low-level-retries 1 --contimeout 8s --timeout 15s)
           if [ -n "${{ inputs.cache_control }}" ]; then
             ARGS+=(--header-upload "Cache-Control: ${{ inputs.cache_control }}")
