@@ -77,7 +77,7 @@ jobs:
         env:
           ZONE: ${{ secrets.S3_ZONE }}
         run: |
-          ARGS=(--fast-list --checksum --transfers 16 --verbose)
+          ARGS=(--fast-list --checksum --transfers 16 --verbose --exclude .git/)
           if [ -n "${{ inputs.cache_control }}" ]; then
             ARGS+=(--header-upload "Cache-Control: ${{ inputs.cache_control }}")
           fi
