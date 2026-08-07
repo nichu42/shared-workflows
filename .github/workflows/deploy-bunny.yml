@@ -123,7 +123,15 @@ jobs:
             exit 0
           fi
 
-          # Bunny's purge API accepts at most 50 URLs per request; chunk larger sets.
+          # Bunny's purge API accepts at most 50 URLs per request. If the
+          # changed-file set exceeds that, purge everything instead.
+          total=$(printf '%s\n' "$files" | sed '/^$/d' | wc -l)
+          if [ "$total" -gt 50 ]; then
+            echo "More than 50 changed files ($total); purging all assets under ${src}"
+            files=$(find "$src" -type f -not -path "*/.git/*" | sed "s#^${src}/##")
+          fi
+
+          # Chunk the (possibly full) list into batches of max 50 URLs.
           count=0
           urls=""
           while IFS= read -r path; do
