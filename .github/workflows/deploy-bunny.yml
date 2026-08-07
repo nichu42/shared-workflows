@@ -87,6 +87,8 @@ jobs:
           cat /etc/resolv.conf
           echo "---"
           ENDPOINT_HOST=$(echo "${{ secrets.S3_ENDPOINT }}" | sed -E 's#^https?://##; s#[/:].*##')
+          echo "ENDPOINT_HOST hex: $(printf '%s' "$ENDPOINT_HOST" | od -An -tx1 | tr -d ' \n')"
+          echo "ENDPOINT_HOST len: ${#ENDPOINT_HOST}"
           echo "trying getent ahostsv4 ${ENDPOINT_HOST}:"
           getent ahostsv4 "$ENDPOINT_HOST" || echo "getent FAILED"
           echo "trying getent ahostsv4 github.com:"
