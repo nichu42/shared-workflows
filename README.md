@@ -14,6 +14,11 @@ Reusable workflows are pinned by **git tag** (`@v1`, `@v2`, ...), never by `@mai
 - **Never force-move an existing tag** once consumers depend on it. Prefer a new
   tag (`v2`, `v1.1`, ...) over silently rewriting what projects already run.
 
+> History note: tags `v2`–`v5` were created during the initial bring-up of
+> `deploy-bunny.yml` but never shipped anywhere (they encoded debugging states).
+> They were deleted and history was collapsed into the single `v1` tag. The
+> versioning policy above applies from `v1` onward — future changes cut `v2`, etc.
+
 ## `deploy-bunny.yml` — Deploy a static site to Bunny Storage
 
 A generic "sync a directory to a Bunny Storage Zone and purge the CDN" workflow.
