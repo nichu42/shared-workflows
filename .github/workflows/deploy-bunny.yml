@@ -123,13 +123,29 @@ jobs:
             exit 0
           fi
 
+          # Bunny's purge API accepts at most 50 URLs per request; chunk larger sets.
+          count=0
           urls=""
           while IFS= read -r path; do
-            [ -n "$path" ] && urls="${urls}\"https://${domain}/${path}\","
+            [ -n "$path" ] || continue
+            urls="${urls}\"https://${domain}/${path}\","
+            count=$((count + 1))
+            if [ "$count" -ge 50 ]; then
+              body="[${urls%,}]"
+              echo "Purging chunk: $body"
+              curl -s -X POST "https://api.bunny.net/purge" \
+                -H "AccessKey: ${API_KEY}" \
+                -H "Content-Type: application/json" \
+                -d "{\"Urls\":${body}}" || true
+              count=0
+              urls=""
+            fi
           done <<< "$files"
-          urls="[${urls%,}]"
-          echo "Purging URLs: $urls"
-          curl -s -X POST "https://api.bunny.net/purge" \
-            -H "AccessKey: ${API_KEY}" \
-            -H "Content-Type: application/json" \
-            -d "{\"Urls\":${urls}}"
+          if [ -n "$urls" ]; then
+            body="[${urls%,}]"
+            echo "Purging chunk: $body"
+            curl -s -X POST "https://api.bunny.net/purge" \
+              -H "AccessKey: ${API_KEY}" \
+              -H "Content-Type: application/json" \
+              -d "{\"Urls\":${body}}" || true
+          fi
