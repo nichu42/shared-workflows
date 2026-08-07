@@ -31,9 +31,8 @@ on:
         default: ""
     secrets:
       S3_ENDPOINT:
-      S3_ACCESS_KEY:
-      S3_SECRET_KEY:
-      S3_BUCKET:
+      S3_ZONE:
+      S3_PASSWORD:
       BUNNY_API_KEY:
 
 permissions:
@@ -58,8 +57,8 @@ jobs:
       - name: Configure rclone for Bunny S3
         env:
           ENDPOINT: ${{ secrets.S3_ENDPOINT }}
-          ACCESS: ${{ secrets.S3_ACCESS_KEY }}
-          SECRET: ${{ secrets.S3_SECRET_KEY }}
+          ZONE: ${{ secrets.S3_ZONE }}
+          PASSWORD: ${{ secrets.S3_PASSWORD }}
         run: |
           mkdir -p ~/.config/rclone
           cat > ~/.config/rclone/rclone.conf <<EOF
@@ -67,8 +66,8 @@ jobs:
           type = s3
           provider = Other
           env_auth = false
-          access_key_id = ${ACCESS}
-          secret_access_key = ${SECRET}
+          access_key_id = ${ZONE}
+          secret_access_key = ${PASSWORD}
           endpoint = ${ENDPOINT}
           force_path_style = true
           acl = private
@@ -76,7 +75,7 @@ jobs:
 
       - name: Sync to Bunny Storage
         env:
-          BUCKET: ${{ secrets.S3_BUCKET }}
+          ZONE: ${{ secrets.S3_ZONE }}
         run: |
           ARGS=(--fast-list --checksum --transfers 16 --verbose)
           if [ -n "${{ inputs.cache_control }}" ]; then
@@ -84,7 +83,7 @@ jobs:
           fi
           for attempt in 1 2 3; do
             echo "--- Sync attempt $attempt ---"
-            if rclone sync "${{ inputs.source_dir }}" "bunny:${BUCKET}" "${ARGS[@]}"; then
+            if rclone sync "${{ inputs.source_dir }}" "bunny:${ZONE}" "${ARGS[@]}"; then
               echo "Sync succeeded on attempt $attempt"
               exit 0
             fi
