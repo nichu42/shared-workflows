@@ -77,7 +77,8 @@ jobs:
         env:
           ZONE: ${{ secrets.S3_ZONE }}
         run: |
-          ARGS=(--fast-list --checksum --transfers 16 --verbose --exclude .git/)
+          ARGS=(--fast-list --checksum --transfers 16 --verbose \
+            --filter "+ .well-known/**" --filter "- .*/" --filter "- .*")
           if [ -n "${{ inputs.cache_control }}" ]; then
             ARGS+=(--header-upload "Cache-Control: ${{ inputs.cache_control }}")
           fi
@@ -109,13 +110,13 @@ jobs:
 
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             echo "No previous commit available (force push or manual run); purging all assets under ${src}"
-            files=$(find "$src" -type f -not -path "*/.git/*" | sed "s#^${src}/##")
+            files=$(find "$src" -type f | sed "s#^${src}/##" | grep -vE '(^|/)\.(?!well-known(/|$))[^/]*(/|$)')
           elif [ -n "$purge_list" ]; then
             echo "Purging fixed generated file list"
             files="$purge_list"
           else
             echo "Detecting changed files between $base and ${{ github.sha }}"
-            files=$(git diff --name-only "$base" "${{ github.sha }}" -- "$src" | sed "s#^${src}/##" | grep -v "^.git/")
+            files=$(git diff --name-only "$base" "${{ github.sha }}" -- "$src" | sed "s#^${src}/##" | grep -vE '(^|/)\.(?!well-known(/|$))[^/]*(/|$)')
           fi
 
           if [ -z "$files" ]; then
@@ -128,7 +129,7 @@ jobs:
           total=$(printf '%s\n' "$files" | sed '/^$/d' | wc -l)
           if [ "$total" -gt 50 ]; then
             echo "More than 50 changed files ($total); purging all assets under ${src}"
-            files=$(find "$src" -type f -not -path "*/.git/*" | sed "s#^${src}/##")
+            files=$(find "$src" -type f | sed "s#^${src}/##" | grep -vE '(^|/)\.(?!well-known(/|$))[^/]*(/|$)')
           fi
 
           # Chunk the (possibly full) list into batches of max 50 URLs.
