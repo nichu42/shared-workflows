@@ -74,11 +74,26 @@ jobs:
           acl = private
           EOF
 
-      - name: Work around flaky runner DNS
+      - name: Pin Bunny endpoint in /etc/hosts
+        env:
+          ENDPOINT: ${{ secrets.S3_ENDPOINT }}
         run: |
-          sudo rm -f /etc/resolv.conf
-          sudo bash -c 'printf "nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 9.9.9.9\noptions timeout:1 attempts:2\n" > /etc/resolv.conf'
-          cat /etc/resolv.conf
+          HOST=$(echo "$ENDPOINT" | sed -E 's#^https?://##; s#[/:].*##')
+          echo "Endpoint host: $HOST"
+          IP=""
+          for attempt in 1 2 3 4 5; do
+            IP=$(getent ahostsv4 "$HOST" 2>/dev/null | awk '{print $1}' | sort -u | head -1)
+            if [ -n "$IP" ]; then echo "Resolved (attempt $attempt): $IP"; break; fi
+            echo "Attempt $attempt: resolution failed, retrying..."
+            sleep 2
+          done
+          if [ -z "$IP" ]; then
+            echo "WARN: never resolved; falling back to known Bunny storage IP 109.61.89.53"
+            IP="109.61.89.53"
+          fi
+          echo "$IP $HOST" | sudo tee -a /etc/hosts >/dev/null
+          echo "Pinned in /etc/hosts:"
+          grep "$HOST" /etc/hosts
 
       - name: Sync to Bunny Storage
         env:
