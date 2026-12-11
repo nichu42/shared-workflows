@@ -67,6 +67,11 @@ runs:
       run: |
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        # Caller checkouts persist GITHUB_TOKEN git credentials by default, and the
+        # persisted credential takes precedence over an App-token remote URL — pushes
+        # would authenticate as github-actions[bot] (no bypass) and fail with GH013.
+        # Drop it; both pushes below use explicit token URLs instead.
+        git config --unset http.https://github.com/.extraheader || true
         # shellcheck disable=SC2086
         git add ${{ inputs.paths }}
         if git diff --quiet && git diff --staged --quiet; then
@@ -78,20 +83,23 @@ runs:
         git commit -m "${{ inputs.commit-message }}"
         if [ -n "${APP_TOKEN:-}" ]; then
           echo "App token present: trying direct push (bypass)"
-          git remote set-url origin "https://x-access-token:${APP_TOKEN}@github.com/${{ github.repository }}.git"
-          if git push origin "HEAD:${{ inputs.base-branch }}"; then
+          if git push "https://x-access-token:${APP_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:${{ inputs.base-branch }}"; then
             echo "direct push ok — fully automatic"
             echo "pushed-direct=true" >> "$GITHUB_OUTPUT"
             echo "pr-number=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "::warning::Direct push with App token failed (check bypass list). Falling back to PR."
-          git remote set-url origin "https://github.com/${{ github.repository }}.git"
         else
           echo "::notice::App bypass not configured — using PR fallback (needs human merge)."
         fi
+        # Fallback authenticates explicitly (no persisted creds, see above).
+        git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
         BRANCH="${{ inputs.update-branch }}"
         git checkout -B "$BRANCH"
+        # Fresh checkouts lack the remote-tracking ref, so --force-with-lease fails
+        # with "stale info" — fetch first so the lease has a value.
+        git fetch origin "$BRANCH" 2>/dev/null || true
         git push --force-with-lease -u origin "$BRANCH"
         gh label create --repo "${{ github.repository }}" "${{ inputs.pr-label }}" --description "Automated data-refresh PRs" --color "0e8a16" 2>/dev/null || true
         EXISTING_PR=$(gh pr list --repo "${{ github.repository }}" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
