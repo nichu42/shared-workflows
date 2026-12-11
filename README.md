@@ -19,6 +19,38 @@ Reusable workflows are pinned by **git tag** (`@v1`, `@v2`, ...), never by `@mai
 > They were deleted and history was collapsed into the single `v1` tag. The
 > versioning policy above applies from `v1` onward — future changes cut `v2`, etc.
 
+
+## `actions/auto-commit` — Commit generated files past branch protection
+
+Same-job composite action for scheduled auto-updates on protected `main`.
+Runs **in the caller's workspace** after your build steps (no artifact plumbing).
+
+- Tries direct push with a GitHub App bypass token first → fully hands-off.
+- Falls back to a reusable PR (`auto-update/data-cache` by default) → needs human merge.
+- No changes → exits 0, no commit, no PR.
+
+```yaml
+- uses: nichu42/shared-workflows/actions/auto-commit@v2
+  with:
+    paths: data.js config credits.html methodology.html privacy.html sitemap.xml
+    commit-message: Auto-update model data and exchange rates [skip ci]
+    base-branch: main
+    update-branch: auto-update/data-cache
+    pr-title: Auto-update model data and exchange rates
+    pr-body: Automated data refresh.
+    pr-label: auto-update
+    app-id: ${{ vars.APP_ID }}
+    app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+```
+
+Caller job needs `contents: write` + `pull-requests: write`.
+One central GitHub App (Contents read/write) installed on every consumer repo,
+plus `APP_ID` (variable) + `APP_PRIVATE_KEY` (secret) per repo, plus the App in
+each repo's bypass list. Without the App it still works via PR fallback.
+
+Versioning follows the tag policy above: consumers pin `@v2` (or later), never `@main`.
+
 ## `deploy-bunny.yml` — Deploy a static site to Bunny Storage
 
 A generic "sync a directory to a Bunny Storage Zone and purge the CDN" workflow.
