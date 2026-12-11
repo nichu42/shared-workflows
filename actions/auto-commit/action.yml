@@ -1,0 +1,122 @@
+name: Protected-branch auto-commit
+description: Commit generated files past branch protection. Tries direct push with a GitHub App bypass token, falls back to a reusable update PR. Same-job composite action — runs in the caller's workspace after build steps.
+inputs:
+  paths:
+    description: Space-separated pathspecs to stage (e.g. "data.js config credits.html methodology.html privacy.html sitemap.xml")
+    required: true
+  commit-message:
+    description: Commit message for the update
+    required: false
+    default: Auto-update data [skip ci]
+  base-branch:
+    description: Protected branch to update
+    required: false
+    default: main
+  update-branch:
+    description: Reusable branch for the PR fallback
+    required: false
+    default: auto-update/data-cache
+  pr-title:
+    description: Title for the fallback PR
+    required: false
+    default: Auto-update data
+  pr-body:
+    description: Body header for the fallback PR (run URL appended automatically)
+    required: false
+    default: Automated data refresh.
+  pr-label:
+    description: Label ensured on the fallback PR
+    required: false
+    default: auto-update
+  app-id:
+    description: GitHub App ID for bypass push (repo variable APP_ID). Empty disables direct push.
+    required: false
+    default: ""
+  app-private-key:
+    description: GitHub App private key (pass secrets.APP_PRIVATE_KEY). Empty disables direct push.
+    required: false
+    default: ""
+  github-token:
+    description: Token for PR operations (pass secrets.GITHUB_TOKEN)
+    required: true
+outputs:
+  pushed-direct:
+    description: "true when the direct bypass push landed, false otherwise"
+    value: ${{ steps.commit.outputs.pushed-direct }}
+  pr-number:
+    description: Fallback PR number when opened/updated, empty on direct push or no changes
+    value: ${{ steps.commit.outputs.pr-number }}
+runs:
+  using: composite
+  steps:
+    - name: Mint App bypass token
+      id: app-token
+      if: inputs.app-id != '' && inputs.app-private-key != ''
+      uses: actions/create-github-app-token@v1
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.app-private-key }}
+      continue-on-error: true
+
+    - name: Commit and publish
+      id: commit
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        APP_TOKEN: ${{ steps.app-token.outputs.token }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        # shellcheck disable=SC2086
+        git add ${{ inputs.paths }}
+        if git diff --quiet && git diff --staged --quiet; then
+          echo "no changes to commit"
+          echo "pushed-direct=false" >> "$GITHUB_OUTPUT"
+          echo "pr-number=" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        git commit -m "${{ inputs.commit-message }}"
+        if [ -n "${APP_TOKEN:-}" ]; then
+          echo "App token present: trying direct push (bypass)"
+          git remote set-url origin "https://x-access-token:${APP_TOKEN}@github.com/${{ github.repository }}.git"
+          if git push origin "HEAD:${{ inputs.base-branch }}"; then
+            echo "direct push ok — fully automatic"
+            echo "pushed-direct=true" >> "$GITHUB_OUTPUT"
+            echo "pr-number=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning::Direct push with App token failed (check bypass list). Falling back to PR."
+          git remote set-url origin "https://github.com/${{ github.repository }}.git"
+        else
+          echo "::notice::App bypass not configured — using PR fallback (needs human merge)."
+        fi
+        BRANCH="${{ inputs.update-branch }}"
+        git checkout -B "$BRANCH"
+        git push --force-with-lease -u origin "$BRANCH"
+        gh label create --repo "${{ github.repository }}" "${{ inputs.pr-label }}" --description "Automated data-refresh PRs" --color "0e8a16" 2>/dev/null || true
+        EXISTING_PR=$(gh pr list --repo "${{ github.repository }}" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+        if [ -n "$EXISTING_PR" ]; then
+          echo "updating existing PR #$EXISTING_PR"
+          gh pr comment --repo "${{ github.repository }}" "$EXISTING_PR" --body "Refreshed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+          echo "pushed-direct=false" >> "$GITHUB_OUTPUT"
+          echo "pr-number=$EXISTING_PR" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        BODY="${{ inputs.pr-body }}
+
+        Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        if gh pr create --repo "${{ github.repository }}" --base "${{ inputs.base-branch }}" --head "$BRANCH" \
+          --title "${{ inputs.pr-title }}" \
+          --body "$BODY" \
+          --label "${{ inputs.pr-label }}"; then
+          NEW_PR=$(gh pr list --repo "${{ github.repository }}" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          echo "pushed-direct=false" >> "$GITHUB_OUTPUT"
+          echo "pr-number=$NEW_PR" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        gh pr create --repo "${{ github.repository }}" --base "${{ inputs.base-branch }}" --head "$BRANCH" \
+          --title "${{ inputs.pr-title }}" \
+          --body "$BODY"
+        NEW_PR=$(gh pr list --repo "${{ github.repository }}" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+        echo "pushed-direct=false" >> "$GITHUB_OUTPUT"
+        echo "pr-number=$NEW_PR" >> "$GITHUB_OUTPUT"
