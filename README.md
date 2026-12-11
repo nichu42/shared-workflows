@@ -44,7 +44,16 @@ Runs **in the caller's workspace** after your build steps (no artifact plumbing)
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-Caller job needs `contents: write` + `pull-requests: write`.
+Caller job needs `contents: write` + `pull-requests: write`, and the caller
+checkout MUST use `persist-credentials: false`:
+```yaml
+- uses: actions/checkout@v4 # or your pinned version
+  with:
+    persist-credentials: false # REQUIRED: persisted GITHUB_TOKEN git credentials
+      # take precedence over the App-token push URL, so the push would
+      # authenticate as github-actions[bot] (no bypass) and fail with GH013
+      # even with a valid App token + bypass entry (seen live on govalue).
+```
 One central GitHub App (Contents read/write) installed on every consumer repo,
 plus `APP_ID` (variable) + `APP_PRIVATE_KEY` (secret) per repo, plus the App in
 each repo's bypass list. Without the App it still works via PR fallback.
