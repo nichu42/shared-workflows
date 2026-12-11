@@ -51,6 +51,47 @@ each repo's bypass list. Without the App it still works via PR fallback.
 
 Versioning follows the tag policy above: consumers pin `@v2` (or later), never `@main`.
 
+### Adopting it in a new project (one-time per repo)
+
+Central App: **`nichu42-auto-update`** (App ID **`6167313`**).
+Private key file `nichu42-auto-update.2026-12-11.private-key.pem` lives in the
+password manager — never commit it, never paste it into docs or logs.
+
+1. **Install the App on the repo.** GitHub App settings → Install →
+   select the repo (Contents read/write is already granted on the App).
+   Installing does not grant anything else — it just lets this repo mint tokens.
+
+2. **Set the repo variable + secret** (same values everywhere):
+```bash
+gh variable set APP_ID --repo OWNER/REPO --body "6167313"
+gh secret set APP_PRIVATE_KEY --repo OWNER/REPO < /path/to/nichu42-auto-update.2026-12-11.private-key.pem
+```
+
+3. **Put the App in the bypass list** (protection stays for humans):
+   `Settings → Rules → Rulesets` → branch ruleset for `main`
+   (PR required, 1 approval, dismiss stale, conversation resolution) →
+   `Bypass list → Add bypass → nichu42-auto-update → Always allow → Save`.
+   If a legacy classic branch protection still exists and blocks the App,
+   remove it — when both overlap, the stricter rule wins.
+
+4. **Call it after your build steps.** Caller job needs
+   `contents: write` + `pull-requests: write`:
+```yaml
+- uses: nichu42/shared-workflows/actions/auto-commit@v2
+  with:
+    paths: data.js data.json methodology.html
+    commit-message: Auto-update data [skip ci]
+    app-id: ${{ vars.APP_ID }}
+    app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+```
+
+5. **Verify.** `Actions → your update workflow → Run workflow`.
+   Success with `pushed-direct=true` = direct push landed, no merge needed.
+   If the App is missing/misconfigured you get the `auto-update/data-cache`
+   PR fallback instead — merge it manually and re-check steps 1–3.
+
+
 ## `deploy-bunny.yml` — Deploy a static site to Bunny Storage
 
 A generic "sync a directory to a Bunny Storage Zone and purge the CDN" workflow.
