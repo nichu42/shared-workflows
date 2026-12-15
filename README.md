@@ -173,7 +173,7 @@ on:
   workflow_dispatch:
 jobs:
   deploy:
-    uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v1
+    uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v3
     with:
       source_dir: .
       cdn_domain: example.com
@@ -190,7 +190,7 @@ jobs:
 ```yaml
 jobs:
   deploy:
-    uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v1
+    uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v3
     with:
       source_dir: site/dist
       build_command: python scripts/build_site.py
@@ -212,7 +212,7 @@ zone, each with its own `secrets:` mapping:
 ```yaml
 jobs:
   deploy-a:
-    uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v1
+    uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v3
     with: { source_dir: a, cdn_domain: a.example.com }
     secrets:
       S3_ENDPOINT: ${{ secrets.ZONE_A_ENDPOINT }}
@@ -220,7 +220,7 @@ jobs:
       S3_PASSWORD: ${{ secrets.ZONE_A_PASSWORD }}
       BUNNY_API_KEY: ${{ secrets.ZONE_A_API_KEY }}
   deploy-b:
-    uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v1
+    uses: nichu42/shared-workflows/.github/workflows/deploy-bunny.yml@v3
     with: { source_dir: b, cdn_domain: b.example.com }
     secrets:
       S3_ENDPOINT: ${{ secrets.ZONE_B_ENDPOINT }}
