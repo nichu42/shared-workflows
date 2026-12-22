@@ -26,11 +26,15 @@ Same-job composite action for scheduled auto-updates on protected `main`.
 Runs **in the caller's workspace** after your build steps (no artifact plumbing).
 
 - Tries direct push with a GitHub App bypass token first → fully hands-off.
+  The token is minted scoped explicitly (`permission-contents: write` for the
+  current repo) and the push is retried 3× with backoff — a transient 403
+  ("Permission denied" to the App bot) must not become a spurious PR.
 - Falls back to a reusable PR (`auto-update/data-cache` by default) → needs human merge.
+  A later successful direct push automatically closes a superseded fallback PR.
 - No changes → exits 0, no commit, no PR.
 
 ```yaml
-- uses: nichu42/shared-workflows/actions/auto-commit@v2
+- uses: nichu42/shared-workflows/actions/auto-commit@v4
   with:
     paths: data.js config credits.html methodology.html privacy.html sitemap.xml
     commit-message: Auto-update model data and exchange rates [skip ci]
@@ -58,7 +62,7 @@ One central GitHub App (Contents read/write) installed on every consumer repo,
 plus `APP_ID` (variable) + `APP_PRIVATE_KEY` (secret) per repo, plus the App in
 each repo's bypass list. Without the App it still works via PR fallback.
 
-Versioning follows the tag policy above: consumers pin `@v2` (or later), never `@main`.
+Versioning follows the tag policy above: consumers pin `@v4` (or later), never `@main`.
 
 ### Adopting it in a new project (one-time per repo)
 
@@ -86,7 +90,7 @@ gh secret set APP_PRIVATE_KEY --repo OWNER/REPO < /path/to/nichu42-auto-update.2
 4. **Call it after your build steps.** Caller job needs
    `contents: write` + `pull-requests: write`:
 ```yaml
-- uses: nichu42/shared-workflows/actions/auto-commit@v2
+- uses: nichu42/shared-workflows/actions/auto-commit@v4
   with:
     paths: data.js data.json methodology.html
     commit-message: Auto-update data [skip ci]

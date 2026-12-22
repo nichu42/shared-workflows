@@ -56,6 +56,13 @@ runs:
       with:
         app-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.app-private-key }}
+        # Scope explicitly instead of relying on the implicit current-repo
+        # default: an unscoped mint occasionally yielded a token the push
+        # then rejected with 403 "Permission denied" while identical runs
+        # before/after pushed fine (transient authz flake, govalue #27).
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ github.event.repository.name }}
+        permission-contents: write
       continue-on-error: true
 
     - name: Commit and publish
@@ -81,17 +88,44 @@ runs:
           exit 0
         fi
         git commit -m "${{ inputs.commit-message }}"
+        COMMIT_SHA=$(git rev-parse HEAD)
         if [ -n "${APP_TOKEN:-}" ]; then
           echo "App token present: trying direct push (bypass)"
-          if git push "https://x-access-token:${APP_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:${{ inputs.base-branch }}"; then
+          # Retry before falling back to a PR: a single-attempt push turned a
+          # transient 403 ("Permission denied" to the App bot, identical runs
+          # before/after succeeded) into a spurious human-merge PR (govalue #27).
+          # Persistent misconfiguration (missing bypass entry) still falls back
+          # after the third attempt, ~25s later.
+          pushed=false
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            if git push "https://x-access-token:${APP_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:${{ inputs.base-branch }}"; then
+              pushed=true
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              wait_s=$(( attempt == 1 ? 5 : 20 ))
+              echo "::warning::Direct push attempt $attempt failed; retrying in ${wait_s}s."
+              sleep "$wait_s"
+            fi
+            attempt=$((attempt + 1))
+          done
+          if [ "$pushed" = true ]; then
             echo "direct push ok — fully automatic"
             echo "pushed-direct=true" >> "$GITHUB_OUTPUT"
             echo "pr-number=" >> "$GITHUB_OUTPUT"
+            # A fallback PR opened by an earlier failed run is now superseded:
+            # close it instead of leaving a stale branch for a human to triage.
+            EXISTING_PR=$(gh pr list --repo "${{ github.repository }}" --head "${{ inputs.update-branch }}" --state open --json number --jq '.[0].number // empty' || true)
+            if [ -n "$EXISTING_PR" ]; then
+              gh pr comment --repo "${{ github.repository }}" "$EXISTING_PR" --body "Superseded by direct push ${COMMIT_SHA}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+              gh pr close --repo "${{ github.repository }}" "$EXISTING_PR" || true
+            fi
             exit 0
           fi
-          echo "::warning::Direct push with App token failed (check bypass list). Falling back to PR."
+          echo "::warning::Direct push with App token failed after 3 attempts (check bypass list). Falling back to PR."
         else
-          echo "::notice::App bypass not configured — using PR fallback (needs human merge)."
+          echo "::notice::No App token (not configured, or mint failed — check APP_ID/APP_PRIVATE_KEY). Using PR fallback (needs human merge)."
         fi
         # Fallback authenticates explicitly (no persisted creds, see above).
         git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
